@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Умное расписание</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f8fafc;
+            --text: #1e293b;
+            --card-bg: #ffffff;
+            --border: #e2e8f0;
+            --lesson-bg: #eff6ff;
+            --lesson-accent: #3b82f6;
+        }
+        body { 
+            font-family: 'Inter', system-ui, -apple-system, sans-serif; 
+            background: var(--bg); 
+            color: var(--text); 
+            margin: 0; 
+            padding: 0; 
+        }
+        header {
+            background: #ffffff;
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .logo { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.25rem; }
+        .logo span { font-weight: 400; font-size: 0.875rem; color: #64748b; }
+        .header-controls { display: flex; align-items: center; gap: 12px; }
+        .btn-download { 
+            background: var(--primary); 
+            color: white; 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            font-weight: 600;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-download:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .container { padding: 1rem; max-width: 100%; margin: 0 auto; overflow-x: hidden; }
+        
+        /* Адаптация таблицы для мобильных устройств */
+        @media screen and (max-width: 768px) {
+            .container { padding: 0.5rem; }
+            header { padding: 1rem; flex-direction: column; gap: 1rem; text-align: center; }
+            .header-actions { flex-direction: column; width: 100%; }
+            .btn-download, select { width: 100%; justify-content: center; }
+            
+            .week-picker { gap: 1rem; padding: 0.5rem; }
+            #w-disp { font-size: 16px !important; }
+            
+            table, thead, tbody, th, td, tr { display: block; }
+            thead tr { position: absolute; top: -9999px; left: -9999px; }
+            tr { border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 1.5rem; background: #f8fafc; padding: 0.5rem; }
+            td { border: none; border-bottom: 1px solid #eee; position: relative; padding-left: 50% !important; min-height: 60px; height: auto !important; text-align: right; }
+            td:last-child { border-bottom: 0; }
+            td:before { 
+                position: absolute; 
+                top: 0.5rem; 
+                left: 0.5rem; 
+                width: 45%; 
+                padding-right: 10px; 
+                white-space: nowrap; 
+                font-weight: bold; 
+                text-align: left;
+                color: #64748b;
+            }
+            td:nth-of-type(1):before { content: "Пара"; }
+            td:nth-of-type(2):before { content: "Пн"; }
+            td:nth-of-type(3):before { content: "Вт"; }
+            td:nth-of-type(4):before { content: "Ср"; }
+            td:nth-of-type(5):before { content: "Чт"; }
+            td:nth-of-type(6):before { content: "Пт"; }
+            
+            .lesson { text-align: left; height: auto; min-height: 0; }
+            .para-cell { text-align: right; }
+            
+            #status { width: 90%; font-size: 0.75rem; padding: 0.5rem 1rem; }
+            #notif-box { width: calc(100% - 40px); left: 20px; right: 20px; }
+            .toast { width: 100%; box-sizing: border-box; }
+        }
+        .status-bar { 
+            padding: 0.75rem 1.5rem; 
+            border-radius: 99px; 
+            margin: 0 auto 2rem auto; 
+            text-align: center; 
+            font-size: 0.875rem; 
+            font-weight: 500;
+            display: block;
+            width: fit-content;
+        }
+        .online { background: #dcfce7; color: #166534; }
+        .slow { background: #fef9c3; color: #854d0e; }
+        .no-internet { background: #fee2e2; color: #991b1b; }
+        .week-picker { 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 2rem; 
+            margin-bottom: 2rem; 
+            background: white;
+            padding: 1rem;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .week-btn { 
+            background: #f1f5f9; 
+            color: var(--text); 
+            border: 1px solid var(--border); 
+            width: 40px;
+            height: 40px;
+            border-radius: 50%; 
+            cursor: pointer; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .week-btn:hover { background: #e2e8f0; }
+        table { 
+            width: 100%; 
+            border-collapse: separate; 
+            border-spacing: 0;
+            background: white; 
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            table-layout: fixed;
+        }
+        th { 
+            background: #f8fafc; 
+            padding: 1rem; 
+            font-weight: 600; 
+            text-align: center; 
+            border-bottom: 2px solid var(--border);
+            color: #64748b;
+        }
+        td { 
+            border-bottom: 1px solid var(--border); 
+            border-right: 1px solid var(--border);
+            padding: 0.5rem; 
+            min-height: 120px; 
+            vertical-align: top; 
+        }
+        td:last-child { border-right: none; }
+        .lesson { 
+            background: var(--lesson-bg); 
+            padding: 12px; 
+            border-radius: 8px; 
+            font-size: 0.875rem; 
+            min-height: 80px;
+            display: flex; 
+            flex-direction: column; 
+            border-left: 4px solid var(--lesson-accent);
+            margin-bottom: 4px;
+        }
+        .lesson b { color: #1e40af; margin-bottom: 4px; }
+        .lesson small { color: #64748b; }
+        #notif-box { position: fixed; bottom: 20px; right: 20px; z-index: 1000; }
+        .toast { 
+            background: white; 
+            border-left: 6px solid #ef4444; 
+            padding: 16px; 
+            border-radius: 8px; 
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); 
+            width: 300px; 
+            animation: slide 0.3s ease; 
+            margin-bottom: 10px;
+            color: var(--text);
+            position: relative;
+        }
+        @keyframes slide { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        select { 
+            padding: 10px 16px; 
+            border-radius: 8px; 
+            border: 1px solid var(--border); 
+            background: white;
+            font-size: 0.875rem;
+            outline: none;
+            cursor: pointer;
+        }
+        .para-cell { 
+            background: #f8fafc;
+            font-weight: 600;
+            width: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="logo">
+    <img src="https://strcol.edu.kz/wp-content/uploads/2022/09/logo-1.png" alt="Logo" style="height: 40px;">
+</div>
+
+    <div class="header-controls">
+        <span>Группа:</span> <select id="g-select" onchange="load()"></select>
+        <select id="period-select">
+            <option value="week">За неделю</option>
+            <option value="month">За месяц</option>
+        </select>
+        <button class="btn-download" onclick="downEx()">📥 Скачать</button>
+    </div>
+</header>
+<div class="container">
+    <div id="status" class="status-bar online">Инициализация...</div>
+    <div class="week-picker">
+        <button class="week-btn" onclick="changeW(-7)">←</button>
+        <div id="w-disp" style="font-weight:bold; font-size:18px; min-width: 150px; text-align: center;"></div>
+        <button class="week-btn" onclick="changeW(7)">→</button>
+    </div>
+    <table>
+        <thead><tr><th style="width:100px">Пара</th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th></tr></thead>
+        <tbody id="t-body"></tbody>
+    </table>
+</div>
+<div id="notif-box"></div>
+<script>
+    const times = ["08:00-09:20", "09:30-10:50", "11:00-12:20", "12:40-14:00", "14:10-15:30", "15:40-17:00", "17:10-18:30"];
+    let lastS = new Date().toISOString(), monday = getM(new Date()), holidays = [];
+
+    function getM(d) { d = new Date(d); let day = d.getDay(), diff = d.getDate() - day + (day == 0 ? -6 : 1); return new Date(d.setDate(diff)); }
+    function changeW(d) { monday.setDate(monday.getDate() + d); updUI(); load(); }
+    function updUI() {
+        const sun = new Date(monday); sun.setDate(monday.getDate() + 4);
+        const f = (d) => d.toLocaleDateString('ru-RU', {day:'2-digit', month:'2-digit'});
+        document.getElementById('w-disp').innerText = `${f(monday)} - ${f(sun)}`;
+    }
+
+    function setStatus(state) {
+        const st = document.getElementById('status');
+        if (state === 'online') {
+            st.innerText = "● Связь стабильна";
+            st.className = "status-bar online";
+        } else if (state === 'slow') {
+            st.innerText = "⚠️ Слабый сигнал";
+            st.className = "status-bar slow";
+        } else if (state === 'offline') {
+            st.innerText = "❌ Автономный режим";
+            st.className = "status-bar no-internet";
+        }
+    }
+
+    window.addEventListener('online', () => setStatus('online'));
+    window.addEventListener('offline', () => setStatus('offline'));
+
+    async function load() {
+        const sel = document.getElementById('g-select'), st = document.getElementById('status');
+        if(!navigator.onLine) { setStatus('offline'); return; }
+        const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 2500);
+        try {
+            const gr = await (await fetch('/groups', {signal:ctrl.signal})).json();
+            if(!sel.options.length) sel.innerHTML = gr.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+            const res = await (await fetch(`/schedule/${sel.value}?start_date=${monday.toISOString().split('T')[0]}`, {signal:ctrl.signal})).json();
+            const hs = await (await fetch('/holidays', {signal:ctrl.signal})).json();
+            holidays = hs;
+            clearTimeout(tid); render(res); setStatus('online');
+            lastS = new Date().toISOString();
+        } catch(e) { 
+            if(e.name === 'AbortError') setStatus('slow');
+            else setStatus('offline');
+        }
+    }
+
+    function render(ls) {
+        const b = document.getElementById('t-body'); b.innerHTML = '';
+        for(let n=1; n<=7; n++) {
+            let r = `<tr><td><div class="para-cell"><b>${n} пара</b><small>${times[n-1]}</small></div></td>`;
+            for(let d=1; d<=5; d++) {
+                const cur = new Date(monday); cur.setDate(monday.getDate()+(d-1));
+                const dStr = cur.toISOString().split('T')[0];
+                const h = holidays.find(x => x.date == dStr);
+                
+                if (h) {
+                    r += `<td><div class="holiday">🎉 ${h.name}</div></td>`;
+                } else {
+                    const l = ls.find(x => x.lesson_number == n && x.lesson_date == dStr);
+                    r += `<td>${l ? `<div class="lesson"><b>${l.subject}</b><small>каб. ${l.room}</small><small>${l.teacher}</small></div>`:''}</td>`;
+                }
+            }
+            b.innerHTML += r + '</tr>';
+        }
+    }
+
+    function downEx() { 
+        const gid = document.getElementById('g-select').value;
+        const period = document.getElementById('period-select').value;
+        if(!gid) return alert("Выберите группу");
+        window.location.href = `/export/excel/${gid}?start_date=${monday.toISOString().split('T')[0]}&period=${period}`; 
+    }
+
+    setInterval(async () => {
+        const gid = document.getElementById('g-select').value; if(!gid || !navigator.onLine) return;
+        try {
+            const d = await (await fetch(`/sync/${gid}?last_sync=${lastS}`)).json();
+            if(d.changes && d.changes.length > 0) {
+                d.changes.forEach(m => {
+                    const t = document.createElement('div'); t.className='toast';
+                    t.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
+                            <b>🔔 Изменение</b>
+                            <span style="cursor:pointer; font-size:1.25rem; line-height:1; color:#94a3b8;" onclick="this.closest('.toast').remove()">×</span>
+                        </div>
+                        <div style="font-size:0.875rem; color:#475569;">${m}</div>`;
+                    document.getElementById('notif-box').appendChild(t);
+                    // setTimeout(() => t.remove(), 10000); // Авто-удаление отключено
+                });
+                lastS = d.server_time; load();
+            }
+        } catch(e){}
+    }, 10000);
+
+    updUI(); load();
+</script>
+</body>
+</html>

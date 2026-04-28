@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8"><title>Админка</title>
+    <style>
+        body { font-family: sans-serif; background: #2c3e50; color: white; padding: 20px; }
+        .card { background: white; color: #333; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; background: white; color: #333; }
+        td, th { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        .add { color: #ccc; cursor: pointer; font-size: 24px; }
+        .del { background: #ffe082; cursor: pointer; font-size: 11px; }
+        .holiday { 
+            background: #fffbeb; 
+            color: #b45309; 
+            font-weight: 600; 
+            cursor: pointer; 
+            border: 1px dashed #f59e0b;
+        }
+        button { cursor: pointer; padding: 5px 10px; }
+    </style>
+</head>
+<body>
+    <h2>🔐 Управление расписанием</h2>
+    <div class="card">
+        Пароль: <input id="p" type="password" style="width:60px"> | 
+        Класс: <input id="gn" style="width:80px"> <button onclick="addG()">Создать</button>
+        <hr>
+        Группа: <select id="gs" onchange="load()"></select> | 
+        <button onclick="chW(-7)">←</button> <span id="w-disp"></span> <button onclick="chW(7)">→</button>
+        <hr>
+        Урок: <input id="sub" placeholder="Предмет"> <input id="rm" placeholder="Каб" style="width:40px"> <input id="fio" placeholder="ФИО">
+        <hr>
+        Праздник: <input id="hname" placeholder="Название"> <input id="hdate" type="date"> <button onclick="addH()">Добавить праздник</button>
+    </div>
+    <table><tbody id="b"></tbody></table>
+    <script>
+        let mon = getM(new Date()), holidays = [];
+        function getM(d) { d = new Date(d); let day = d.getDay(), diff = d.getDate() - day + (day == 0 ? -6 : 1); return new Date(d.setDate(diff)); }
+        function chW(d) { mon.setDate(mon.getDate() + d); load(); }
+        async function load() {
+            const f = (d) => d.toLocaleDateString('ru-RU', {day:'2-digit', month:'2-digit'});
+            document.getElementById('w-disp').innerText = `${f(mon)} - ${f(new Date(new Date(mon).setDate(mon.getDate()+6)))}`;
+            const gr = await (await fetch('/groups')).json();
+            const s = document.getElementById('gs');
+            if(!s.options.length) s.innerHTML = gr.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+            if(!s.value) return;
+            const ls = await (await fetch(`/schedule/${s.value}?start_date=${mon.toISOString().split('T')[0]}`)).json();
+            const hs = await (await fetch('/holidays')).json();
+            holidays = hs;
+            const b = document.getElementById('b'); b.innerHTML = '';
+            for(let n=1; n<=7; n++) {
+                let r = `<tr><td>Пара ${n}</td>`;
+                for(let d=1; d<=5; d++) {
+                    const cur = new Date(mon); cur.setDate(mon.getDate() + (d-1));
+                    const dStr = cur.toISOString().split('T')[0];
+                    const h = holidays.find(x => x.date == dStr);
+                    if(h) {
+                        r += `<td class="holiday" onclick="delH(${h.id})">🎉 ${h.name}<br><small>(удалить)</small></td>`;
+                    } else {
+                        const l = ls.find(x => x.lesson_number == n && x.lesson_date == dStr);
+                        r += l ? `<td class="del" onclick="del(${l.id})"><b>${l.subject}</b><br>${l.teacher}</td>` : `<td class="add" onclick="add(${n},'${dStr}')">+</td>`;
+                    }
+                }
+                b.innerHTML += r + '</tr>';
+            }
+        }
+        async function addG() {
+            await fetch('/groups', {method:'POST', headers:{'Content-Type':'application/json','x-password':document.getElementById('p').value}, body:JSON.stringify({name:document.getElementById('gn').value})});
+            location.reload();
+        }
+        async function add(n, dStr) {
+            const body = {subject:document.getElementById('sub').value, room:document.getElementById('rm').value, teacher:document.getElementById('fio').value, lesson_number:n, day_of_week:1, lesson_date:dStr, group_id:document.getElementById('gs').value};
+            const res = await fetch('/lessons', {method:'POST', headers:{'Content-Type':'application/json','x-password':document.getElementById('p').value}, body:JSON.stringify(body)});
+            if(res.ok) load(); else alert("Ошибка");
+        }
+        async function del(id) {
+            await fetch('/lessons/'+id, {method:'DELETE', headers:{'x-password':document.getElementById('p').value}});
+            load();
+        }
+        async function addH() {
+            const body = {name:document.getElementById('hname').value, date:document.getElementById('hdate').value};
+            await fetch('/holidays', {method:'POST', headers:{'Content-Type':'application/json','x-password':document.getElementById('p').value}, body:JSON.stringify(body)});
+            load();
+        }
+        async function delH(id) {
+            if(confirm("Удалить праздник?")) {
+                await fetch('/holidays/'+id, {method:'DELETE', headers:{'x-password':document.getElementById('p').value}});
+                load();
+            }
+        }
+        load();
+    </script>
+</body>
+</html>
